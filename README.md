@@ -1,36 +1,16 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# ทดสอบจอ RGB LED Matrix 96×16
 
-## Getting Started
+หน้า `/` ส่งภาพ PNG เลข 23 สีขาวในกรอบแดงชิดซ้าย ผ่าน Web Bluetooth จาก Chrome บน Android ไปที่จอ iPixel Color โดยตรง ไม่ต้องมี Python หรือ ESP32 และไม่ผูก MAC
 
-First, run the development server:
+## เปิดทดสอบ
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+- ดูหน้าตาบนคอม: รัน `npm run dev` ใน Git Bash แล้วเปิด `http://localhost:3000`
+- ทดสอบจาก Android: ดีพลอยโปรเจกต์เดิมไปที่โฮสต์ Next.js ที่มี HTTPS (เช่น Vercel) แล้วเปิด URL นั้นด้วย Chrome โดยตรง `http://<IP เครื่องคอม>:3000` ไม่ใช่ secure context จึงใช้ BLE ไม่ได้
+- เปิด Bluetooth และตัดการเชื่อมต่อจอจาก iPixel Color หรือโปรแกรมบน Windows ก่อน จากนั้นกด **เชื่อมต่อจอ** → เลือก `LED_BLE_…` → กด **ส่งภาพทดสอบ**
+- ถ้าเว็บบอกว่าจอตอบรับแล้ว ให้ยืนยันด้วยตาว่าเห็น `23` ชิดซ้ายจริง ตัวเลข ms บนเว็บวัดตั้งแต่เริ่มส่งจนได้รับ ACK ไม่ใช่เวลาที่พิกเซลปรากฏ
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- กด **ทดสอบแอนิเมชัน** ให้กรอบแดงวิ่งผ่านเลข 1–4 ชิดซ้าย 3 รอบ (12 เฟรม) เว็บส่ง PNG ทีละเฟรมผ่าน BLE เดิมโดยรอ ACK ก่อนส่งเฟรมถัดไป เมื่อจบจะแสดงเวลาและ FPS จาก ACK ไม่ใช่ FPS ที่วัดจากจอจริง
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- กด **ทดสอบดาวหางสีรุ้ง (GIF)** เพื่อส่ง GIF ครั้งเดียวแล้วให้จอเล่นวนเอง ไฟล์ตั้งไว้ 48 เฟรมที่ 25 FPS และวางภาพชิดซ้าย ความลื่นจริงขึ้นกับเฟิร์มแวร์จอ หากต้องการหยุด ให้กด **ส่งภาพทดสอบ** เพื่อแสดง PNG แทน
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+โปรโตคอลอ้างอิง [pypixelcolor](https://github.com/lucagoc/pypixelcolor/tree/6c4d4c86cc6fdcd076eac5463cc4804d2d7ffb6f) และ [GATT service UUID สำหรับ Web Bluetooth](https://github.com/lucagoc/pypixelcolor/issues/98) หน้านี้เป็นการทดสอบความเร็ว ยังไม่ใช่เกมเต็ม
