@@ -30,7 +30,7 @@ from PIL import Image, ImageDraw
 PANEL_W = 96
 PANEL_H = 16
 BYTE_LIMIT = 12 * 1024
-MAX_FRAMES = 24
+MAX_FRAMES = 30
 MAX_OPS_PER_FRAME = 120
 
 SYSTEM_PROMPT = """You are a pixel-art designer for a 96x16 RGB LED Matrix display.
@@ -60,7 +60,7 @@ Output JSON schema:
 
 Rules:
 - Keep sprites crisp, recognizable, and well-proportioned within 16 pixels tall.
-- For animated GIFs, create 6 to 12 smooth frames with clear motion or blinking lights.
+- For animated GIFs, create 8 to 24 smooth frames (max 30 frames) with natural fps (4-12).
 - Never include URLs, code, or extra text outside the JSON object.
 """
 
@@ -163,7 +163,7 @@ def render_frame(frame_spec: dict[str, Any], active_w: int) -> Image.Image:
     return img
 
 
-def encode_media(spec: dict[str, Any], active_w: int, animated: bool, duration_s: float = 3.0) -> tuple[bytes, int, bool]:
+def encode_media(spec: dict[str, Any], active_w: int, animated: bool) -> tuple[bytes, int, bool]:
     raw_frames = spec.get("frames")
     if not isinstance(raw_frames, list) or not raw_frames:
         raise ValueError("AI spec missing frames")
@@ -180,13 +180,14 @@ def encode_media(spec: dict[str, Any], active_w: int, animated: bool, duration_s
             raise ValueError(f"PNG exceeds 12 KiB ({len(data)} B)")
         return data, 0, False
 
-    target_ms = max(1000, min(15000, round(duration_s * 1000)))
+    fps = clamp_int(spec.get("fps"), 2, 20, 8)
+    total_ms = max(500, round((1000 / fps) * len(frames_rgb)))
 
-    # Quantize & shrink frame count if needed so GIF always fits <= 12 KiB and matches duration_s.
+    # Quantize & shrink frame count if needed so GIF always fits <= 12 KiB while preserving pace.
     frames = frames_rgb
     for colors in (64, 32, 16):
         while len(frames) >= 2:
-            delay_ms = max(50, round(target_ms / len(frames)))
+            delay_ms = max(50, round(total_ms / len(frames)))
             pal_frames = [im.quantize(colors=colors, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE) for im in frames]
             buf = io.BytesIO()
             pal_frames[0].save(
@@ -202,7 +203,6 @@ def encode_media(spec: dict[str, Any], active_w: int, animated: bool, duration_s
             data = buf.getvalue()
             if len(data) <= BYTE_LIMIT:
                 return data, delay_ms * len(pal_frames), True
-            # Drop every second frame if still too big.
             frames = frames[::2]
         frames = frames_rgb[::2] if len(frames_rgb) > 2 else frames_rgb[:2]
 
@@ -222,7 +222,7 @@ def extract_json(text: str) -> dict[str, Any]:
 
 def call_ai(prompt: str, active_w: int, animated: bool) -> dict[str, Any]:
     mode_instruction = (
-        "Create an animated GIF with 6-12 frames."
+        "Create a smooth animated GIF with 8-24 frames (max 30 frames)."
         if animated
         else "Create a single crisp still frame (1 frame in frames array)."
     )
@@ -325,10 +325,9 @@ def process_job(db: SupabaseClient, row: dict[str, Any]) -> None:
     prompt = str(body.get("prompt", "")).strip()
     active_w = 48 if body.get("width") == 48 else 96
     animated = body.get("animated", True) is not False
-    duration_s = float(body.get("duration_s", 3) or 3)
     job_name = str(body.get("name") or prompt[:24]).strip()[:32]
 
-    print(f"[job] {item_key} ({active_w}px, animated={animated}, {duration_s}s): {prompt}", flush=True)
+    print(f"[job] {item_key} ({active_w}px, animated={animated}): {prompt}", flush=True)
 
     # Mark processing
     body["status"] = "processing"
@@ -336,7 +335,7 @@ def process_job(db: SupabaseClient, row: dict[str, Any]) -> None:
 
     try:
         spec = call_ai(prompt, active_w, animated)
-        media_bytes, ms, is_gif = encode_media(spec, active_w, animated, duration_s)
+        media_bytes, ms, is_gif = encode_media(spec, active_w, animated)
         mime = "image/gif" if is_gif else "image/png"
         data_url = f"data:{mime};base64,{base64.b64encode(media_bytes).decode('ascii')}"
         asset_key = f"user-ai-{item_key.removeprefix('ai-job-')}"

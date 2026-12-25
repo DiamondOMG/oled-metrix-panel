@@ -9,7 +9,6 @@ type AiJob = {
   id: string;
   prompt: string;
   animated: boolean;
-  duration_s: number;
   width: 48 | 96;
   status: AiStatus;
   created_at: number;
@@ -42,13 +41,10 @@ function read_jobs(items: Item[]): AiJob[] {
         raw_status === "processing" || raw_status === "done" || raw_status === "error"
           ? raw_status
           : "pending";
-      const dur = typeof body.duration_s === "number" && body.duration_s >= 1 && body.duration_s <= 15
-        ? body.duration_s : 3;
       return [{
         id: item_key,
         prompt,
         animated: body.animated !== false,
-        duration_s: dur,
         width: body.width === 48 ? 48 : 96,
         status,
         created_at: typeof body.created_at === "number" ? body.created_at : 0,
@@ -62,7 +58,6 @@ function read_jobs(items: Item[]): AiJob[] {
 export function AiStudio({ items, assets, width, connected, save, sync, preview, send, notice, lock }: ModeProps) {
   const [prompt, set_prompt] = useState("");
   const [animated, set_animated] = useState(true);
-  const [duration_s, set_duration_s] = useState(3);
   const [busy, set_busy] = useState(false);
 
   const jobs = useMemo(() => read_jobs(items), [items]);
@@ -80,7 +75,6 @@ export function AiStudio({ items, assets, width, connected, save, sync, preview,
     const clean = prompt.trim();
     if (!clean || busy) return;
     if (clean.length > 300) return notice("พิมพ์ไม่เกิน 300 ตัวอักษร");
-    const dur = Math.max(1, Math.min(15, Math.round(duration_s || 3)));
     set_busy(true);
     try {
       const item_key = `ai-job-${crypto.randomUUID()}`;
@@ -91,7 +85,6 @@ export function AiStudio({ items, assets, width, connected, save, sync, preview,
           prompt: clean,
           name: clean.slice(0, 28),
           animated,
-          duration_s: dur,
           width,
           status: "pending",
           created_at: Date.now(),
@@ -163,22 +156,6 @@ export function AiStudio({ items, assets, width, connected, save, sync, preview,
           <button className={`chip grow${!animated ? " active" : ""}`} disabled={busy} onClick={() => set_animated(false)}>
             ภาพนิ่ง
           </button>
-          {animated && (
-            <label className="row" style={{ gap: 6 }}>
-              <input
-                type="number"
-                inputMode="numeric"
-                min={1}
-                max={15}
-                style={{ width: 64 }}
-                aria-label="เวลาต่อรอบ (วินาที)"
-                disabled={busy}
-                value={duration_s || ""}
-                onChange={e => set_duration_s(Number(e.target.value))}
-              />
-              <small className="muted">วิ/รอบ</small>
-            </label>
-          )}
         </div>
         <button className="primary" disabled={busy || !prompt.trim()} onClick={submit}>
           <Icon name="ai" /> {busy ? "กำลังส่ง…" : "สร้าง"}
