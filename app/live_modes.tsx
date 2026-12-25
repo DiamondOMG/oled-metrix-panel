@@ -295,10 +295,172 @@ export function LuckyDraw(props: Props) {
   );
 }
 
-const clock_styles = [0, 1, 2, 3, 4, 5, 6, 7, 8] as const;
+type ClockStyleInfo = {
+  id: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+  name: string;
+  rows: string[];
+  palette: Record<string, string>;
+};
+
+const clock_styles: ClockStyleInfo[] = [
+  {
+    id: 1,
+    name: "หมวกฟ้า",
+    rows: [
+      "...bbbbbb...",
+      "..bbbbbbbb..",
+      ".bbbbbbbbbb.",
+      "..wwwwwwww..",
+      "..wkwwwwkw..",
+      "..wwwwwwww..",
+      "..wwwppwww..",
+      "...wwwwww...",
+      "...bbbbbb...",
+      "..bbbbbbbb..",
+    ],
+    palette: { b: "#38a4ff", w: "#f5f5f5", k: "#18181b", p: "#ff9aa2" },
+  },
+  {
+    id: 2,
+    name: "นาฬิกาทราย",
+    rows: [
+      ".dddddddddd.",
+      "..wwooooww..",
+      "..woooooow..",
+      "...woooow...",
+      "....woow....",
+      "....woow....",
+      "...wwooww...",
+      "..wwooooww..",
+      "..woooooow..",
+      ".dddddddddd.",
+    ],
+    palette: { d: "#c98a4b", w: "#c8d6e5", o: "#ff8c24" },
+  },
+  {
+    id: 3,
+    name: "กบกันฝน",
+    rows: [
+      "..gg....gg..",
+      ".gwkg..gwkg.",
+      "..gggggggg..",
+      "..gggggggg..",
+      "...gkkkkgg..",
+      "..llllllll..",
+      ".llllllllll.",
+      ".llggllggll.",
+      "..llllllll..",
+      "...gg..gg...",
+    ],
+    palette: { g: "#22a842", w: "#ffffff", k: "#18181b", l: "#8cff3b" },
+  },
+  {
+    id: 4,
+    name: "ทามาก็อต",
+    rows: [
+      "....cccc....",
+      "..cccccccc..",
+      ".ccggggggcc.",
+      ".ccgkgkggcc.",
+      ".ccggggggcc.",
+      ".ccggkkggcc.",
+      ".ccggggggcc.",
+      ".ccycycyccc.",
+      "..cccccccc..",
+      "....cccc....",
+    ],
+    palette: { c: "#6c7a96", g: "#8eff4d", k: "#183318", y: "#ffd24a" },
+  },
+  {
+    id: 5,
+    name: "ทีเร็กซ์",
+    rows: [
+      ".....ggggg..",
+      "....ggwgggg.",
+      "....ggggggg.",
+      "....gggg....",
+      ".g..gggggg..",
+      ".gg.gggg....",
+      "..gggggg....",
+      "...gggg.....",
+      "...gg.gg....",
+      "...g...g....",
+    ],
+    palette: { g: "#1a7a34", w: "#ffffff" },
+  },
+  {
+    id: 6,
+    name: "กล่องยิ้ม",
+    rows: [
+      "..bbbbbbbb..",
+      "..bkbffbkb..",
+      "..bbbbbbbb..",
+      "..bbkkkkbb..",
+      "..bbbbbbbb..",
+      ".rrrrrrrrrr.",
+      ".rrkrrrrkrr.",
+      ".rrrrrrrrrr.",
+      ".rrrkkkkrrr.",
+      ".rrrrrrrrrr.",
+    ],
+    palette: { b: "#2c7dff", f: "#2c7dff", r: "#ff3838", k: "#111111" },
+  },
+  {
+    id: 7,
+    name: "กรอบรุ้ง",
+    rows: [
+      "rrooyyggbbpp",
+      "p..........r",
+      "b.cc.c.cc..o",
+      "g..c...c.c.y",
+      "y..c.c.c.c.g",
+      "o..c...c.c.b",
+      "r.ccc..cc..p",
+      "p..........r",
+      "ppbbggyyoorr",
+      "............",
+    ],
+    palette: {
+      r: "#ff3b30", o: "#ff9500", y: "#ffd60a", g: "#34c759",
+      b: "#32ade6", p: "#af52de", c: "#4aa3ff",
+    },
+  },
+  {
+    id: 8,
+    name: "ปลุกแดง",
+    rows: [
+      ".rr......rr.",
+      "rrr.rrrr.rrr",
+      "..rrwwwwrr..",
+      ".rrwwkwwwrr.",
+      ".rrwwkwwwrr.",
+      ".rrwwkkkwr..",
+      ".rrwwwwwwrr.",
+      "..rrwwwwrr..",
+      "...rrrrrr...",
+      "..dd....dd..",
+    ],
+    palette: { r: "#ff3333", w: "#f5f5f5", k: "#18181b", d: "#c8c8cc" },
+  },
+];
+
+function ClockStyleIcon({ info }: { info: ClockStyleInfo }) {
+  const w = info.rows[0].length;
+  const h = info.rows.length;
+  return (
+    <svg width={32} height={28} viewBox={`0 0 ${w} ${h}`} shapeRendering="crispEdges" aria-hidden="true">
+      {info.rows.flatMap((row, y) =>
+        [...row].flatMap((ch, x) => {
+          const fill = info.palette[ch];
+          return fill ? [<rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill={fill} />] : [];
+        }),
+      )}
+    </svg>
+  );
+}
 
 function read_clock(body?: Item["body"]) {
-  const raw_style = typeof body?.style === "number" && Number.isInteger(body.style) && body.style >= 0 && body.style <= 8
+  const raw_style = typeof body?.style === "number" && Number.isInteger(body.style) && body.style >= 1 && body.style <= 8
     ? body.style : 1;
   return {
     style: raw_style,
@@ -357,11 +519,18 @@ export function Clock(props: Props) {
       <fieldset className="card stack" disabled={!!busy} style={{ margin: 0, minWidth: 0 }}>
         <div className="stack" style={{ gap: 8 }}>
           <strong>รูปแบบหน้าปัดของบอร์ด</strong>
-          <div className="row wrap" role="group" aria-label="รูปแบบนาฬิกา">
-            {clock_styles.map(style => (
-              <button key={style} aria-pressed={settings.style === style}
-                className={`chip${settings.style === style ? " active" : ""}`}
-                onClick={() => update({ ...settings, style })}>แบบ {style}</button>
+          <div className="tiles" role="group" aria-label="รูปแบบนาฬิกา">
+            {clock_styles.map(info => (
+              <button key={info.id} aria-pressed={settings.style === info.id}
+                className={`card row${settings.style === info.id ? " selected" : ""}`}
+                style={{ padding: "10px 12px", gap: 10 }}
+                onClick={() => update({ ...settings, style: info.id })}>
+                <ClockStyleIcon info={info} />
+                <span className="grow truncate">
+                  <strong style={{ display: "block", fontSize: 14 }}>{info.name}</strong>
+                  <small className="muted">แบบ {info.id}</small>
+                </span>
+              </button>
             ))}
           </div>
         </div>
