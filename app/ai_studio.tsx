@@ -55,7 +55,7 @@ function read_jobs(items: Item[]): AiJob[] {
     .sort((a, b) => b.created_at - a.created_at);
 }
 
-export function AiStudio({ items, assets, width, connected, save, sync, preview, send, notice, lock }: ModeProps) {
+export function AiStudio({ items, assets, width, save, sync, preview, notice }: ModeProps) {
   const [prompt, set_prompt] = useState("");
   const [animated, set_animated] = useState(true);
   const [busy, set_busy] = useState(false);
@@ -110,23 +110,6 @@ export function AiStudio({ items, assets, width, connected, save, sync, preview,
       notice(message(e));
     } finally {
       set_busy(false);
-    }
-  }
-
-  async function send_asset(asset_id: string) {
-    const asset = assets.find(a => a.id === asset_id);
-    if (!asset || !connected || busy) return;
-    set_busy(true);
-    lock(true);
-    try {
-      preview(asset);
-      await send(asset);
-      notice("ส่งขึ้นป้ายแล้ว");
-    } catch (e) {
-      notice(message(e));
-    } finally {
-      set_busy(false);
-      lock(false);
     }
   }
 
@@ -191,9 +174,7 @@ export function AiStudio({ items, assets, width, connected, save, sync, preview,
                     </div>
                     <div className="row">
                       <small className="muted grow">{asset.animated ? seconds(asset.ms) : "ภาพนิ่ง"}</small>
-                      <button className="primary" disabled={busy || !connected} onClick={() => send_asset(asset.id)}>
-                        <Icon name="send" size={18} /> ส่งขึ้นป้าย
-                      </button>
+                      <small className="muted">อยู่ในคลัง</small>
                     </div>
                   </>
                 )}
