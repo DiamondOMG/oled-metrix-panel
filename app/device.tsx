@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, useCallback } from "react";
-import { connect_panel } from "./ipixel_ble";
+import { connect_panel, type ClockModeOptions } from "./ipixel_ble";
 import { Icon, Screen, Sheet } from "./controls";
 import { clip_bytes, type Clip } from "./media";
-import { find_slot, message, seconds, slots, type DeviceClip, type ModeProps } from "./panel_data";
+import { build_part, find_slot, message, seconds, slots, type DeviceClip, type ModeProps } from "./panel_data";
 import type { Item } from "./room_types";
 
 type Panel = Awaited<ReturnType<typeof connect_panel>>;
-export type Plan = { name: string; clips: DeviceClip[]; orders: boolean };
+export type Plan = { name: string; clips: DeviceClip[] };
 export function useDevice(notice: ModeProps["notice"]) {
   const controller = useRef<AbortController | null>(null);
   const device = useRef<Panel | null>(null);
@@ -49,7 +49,52 @@ export function useDevice(notice: ModeProps["notice"]) {
     if (!device.current || !slots.includes(slot)) throw new Error("ตรวจสอบจอและช่องอีกครั้ง");
     await device.current.send_image(bytes, "GIF", slot);
   }, []);
-  return { name, connecting, toggle, send, show, write };
+  const remove = useCallback(async (slot: number) => {
+    if (!device.current || !slots.includes(slot)) throw new Error("ตรวจสอบจอและช่องอีกครั้ง");
+    await device.current.delete_slot(slot);
+  }, []);
+  const set_clock = useCallback(async (options: ClockModeOptions) => {
+    if (!device.current) throw new Error("เชื่อมต่อจอก่อน");
+    await device.current.set_clock_mode(options);
+  }, []);
+  const replace_slots = useCallback(async (
+    list_name: string,
+    clips: DeviceClip[],
+    save: ModeProps["save"],
+    on_progress?: (step: number) => void,
+  ) => {
+    if (!device.current) throw new Error("เชื่อมต่อจอก่อน");
+    if (!clips.length || clips.length > 5) throw new Error("เลือก 1–5 ช่อง");
+    const prepared = await Promise.all(clips.map(async ({ name: clip_name, clip }) => {
+      const gif = clip.animated ? clip : await build_part(clip, 10);
+      const bytes = await clip_bytes(gif);
+      return { name: clip_name, clip: gif, bytes, hash: await fingerprint(bytes) };
+    }));
+    const batch = crypto.randomUUID();
+    let done = 0;
+    try {
+      for (const slot of slots) {
+        on_progress?.(slot);
+        const key = { kind: "slot", item_key: String(slot) } as const;
+        if (slot <= prepared.length) {
+          const item = prepared[slot - 1];
+          const body = { name: item.name, list: list_name, hash: item.hash, ms: item.clip.ms, batch, time: Date.now() };
+          await save({ ...key, body: { ...body, uncertain: true } });
+          await device.current.send_image(item.bytes, "GIF", slot);
+          done++;
+          await save({ ...key, body });
+        } else {
+          await device.current.delete_slot(slot);
+          done++;
+          await save({ ...key, body: null });
+        }
+      }
+      await device.current.show_slot(6);
+    } catch (e) {
+      throw new Error(`จอตอบรับ ${done}/${slots.length} ช่อง · ${message(e)}`);
+    }
+  }, []);
+  return { name, connecting, toggle, send, show, write, remove, set_clock, replace_slots };
 }
 
 export async function fingerprint(bytes: Uint8Array) {
@@ -89,44 +134,34 @@ export function Install({ plan, device, items, save, close, notice }: {
   async function upload() {
     if (busy || !device.name || !files.length) return;
     set_error("");
-    const batch = crypto.randomUUID();
-    let acknowledged = 0;
     try {
-      for (const [i, file] of files.entries()) {
-        const slot = i + 1;
-        set_progress(slot);
-        const { name, clip } = plan.clips[i];
-        const body = { name, list: plan.name, orders: plan.orders, hash: file.hash, ms: clip.ms, batch, time: Date.now() };
-        const key = { kind: "slot", item_key: String(slot) } as const;
-        // A power loss between writing and receiving ACK must not look like a confirmed slot.
-        await save({ ...key, body: { ...body, uncertain: true } });
-        await device.write(file.bytes, slot);
-        acknowledged++;
-        await save({ ...key, body });
-      }
-      await device.show(plan.orders ? 1 : 6);
-      notice(plan.orders ? "ส่งครบแล้ว · เรียกชุดหลัก" : "ส่งครบแล้ว · เรียกวนทุกช่อง");
+      await device.replace_slots(plan.name, plan.clips, save, set_progress);
+      notice("อัปเดตครบ 5 ช่องแล้ว · เรียกวนทุกช่อง");
       close();
     } catch (e) {
-      set_error(`จอตอบรับ ${acknowledged}/${files.length} ช่อง · ${message(e)}`);
+      set_error(message(e));
     } finally { set_progress(0); }
   }
-  return <Sheet title="ตรวจสอบก่อนทับ" close={close} busy={busy || device.connecting}>
+  return <Sheet title="ตรวจสอบก่อนทับทั้ง 5 ช่อง" close={close} busy={busy || device.connecting}>
     <strong className="truncate">{plan.name}</strong>
-    {plan.clips.map(({ name, clip }, i) => <div key={i} className="stack target">
-      <div className="row">
-        <span className={progress === i+1 ? "chip active" : "chip"}>{i+1}</span>
-        <small className="muted truncate">{slot_name(items, i+1)}</small><Icon name="next" size={15} />
-        <strong className="grow truncate">{name}</strong>
-      </div>
-      <Screen clip={clip} small />
-      <small className="muted">{seconds(clip.ms)} · {files[i]?.bytes.length ?? "…"} B</small>
-    </div>)}
-    {plan.clips.length < 5 && <small className="warning">ช่องที่เหลือไม่ถูกลบ{!plan.orders && " และอาจเล่นด้วยเมื่อวนทั้งหมด"}</small>}
-    <small className="muted">ข้อมูลเดิมอิงจากการส่งผ่านเว็บ · เว้นช่อง 6 ว่าง</small>
+    {slots.map(slot => {
+      const target = plan.clips[slot - 1];
+      return <div key={slot} className="stack target">
+        <div className="row">
+          <span className={progress === slot ? "chip active" : "chip"}>{slot}</span>
+          <small className="muted truncate">{slot_name(items, slot)}</small><Icon name="next" size={15} />
+          <strong className={`grow truncate${target ? "" : " muted"}`}>{target ? target.name : "ลบว่าง"}</strong>
+        </div>
+        {target && <>
+          <Screen clip={target.clip} small />
+          <small className="muted">{seconds(target.clip.ms)} · {files[slot - 1]?.bytes.length ?? "…"} B</small>
+        </>}
+      </div>;
+    })}
+    <small className="muted">เขียนทับทุกครั้งครบ 5 ช่อง (ช่องที่เหลือลบว่าง) · เว้นช่อง 6 ว่างเพื่อวนทั้งหมด</small>
     {error && <p className="danger" role="alert">{error}</p>}
     {device.name ? <button className="primary" disabled={busy || !files.length} onClick={upload}>
-      <Icon name="upload" />{busy ? `กำลังส่ง ${progress}/${files.length}` : `เขียนทับ ${files.length} ช่อง`}
+      <Icon name="upload" />{busy ? `กำลังอัปเดตช่อง ${progress}/5` : "อัปเดตทับทั้ง 5 ช่อง"}
     </button> : <button className="primary" disabled={busy || device.connecting} onClick={() => device.toggle(set_error)}><Icon name="bluetooth" />เชื่อมต่อจอ</button>}
   </Sheet>;
 }

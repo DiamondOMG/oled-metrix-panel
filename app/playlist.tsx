@@ -164,7 +164,7 @@ export function PlaylistEditor(props: ModeProps) {
         clips.push({ name: clip.name, clip: await build_part(clip, amount) });
         if (!mounted.current) return;
       }
-      props.install(name.trim(), clips, false);
+      props.install(name.trim(), clips);
     } catch (error) {
       if (mounted.current) notice(`ช่อง ${clips.length + 1} · ${message(error)}`);
     } finally {

@@ -80,8 +80,9 @@ function Dashboard({ room, defaults, width, set_width }: {
   const sync_icon = !room.online ? "offline" : room.syncing || room.pending ? "sync" : "cloud";
   const data: ModeProps = {
     items: room.items, assets, lists, save: room.save, width, notice, preview, connected, lock,
-    send: device.send, show: device.show,
-    install: (name, clips, orders) => set_plan({ name, clips, orders }),
+    send: device.send, show: device.show, set_clock: device.set_clock,
+    replace_slots: (name, clips) => device.replace_slots(name, clips, room.save),
+    install: (name, clips) => set_plan({ name, clips }),
   };
   useEffect(() => {
     if (!toast) return;

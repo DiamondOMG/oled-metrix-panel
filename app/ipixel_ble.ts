@@ -74,6 +74,48 @@ export function build_show_slot_packet(slot: number) {
   return Uint8Array.of(0x07, 0x00, 0x08, 0x80, 0x01, 0x00, slot);
 }
 
+export function build_delete_slot_packet(slot: number) {
+  validate_slot(slot);
+  return Uint8Array.of(0x07, 0x00, 0x02, 0x01, 0x01, 0x00, slot);
+}
+
+export type ClockModeOptions = {
+  style: number;
+  format_24: boolean;
+  show_date: boolean;
+  date?: Date;
+};
+
+export function build_set_time_packet(date: Date = new Date()) {
+  return Uint8Array.of(
+    0x08, 0x00, 0x01, 0x80,
+    date.getHours() & 0xff,
+    date.getMinutes() & 0xff,
+    date.getSeconds() & 0xff,
+    0x00,
+  );
+}
+
+export function build_set_clock_mode_packet({ style, format_24, show_date, date = new Date() }: ClockModeOptions) {
+  if (!Number.isInteger(style) || style < 0 || style > 8) {
+    throw new Error("รูปแบบนาฬิกาต้องเป็น 0–8");
+  }
+  const year = date.getFullYear() % 100;
+  const month = date.getMonth() + 1;
+  const day = date.getDate();
+  const day_of_week = date.getDay() || 7; // 1 = Monday .. 7 = Sunday
+  return Uint8Array.of(
+    11, 0, 6, 1,
+    style & 0xff,
+    format_24 ? 1 : 0,
+    show_date ? 1 : 0,
+    year & 0xff,
+    month & 0xff,
+    day & 0xff,
+    day_of_week & 0xff,
+  );
+}
+
 export async function connect_panel(signal: AbortSignal, on_disconnect: () => void) {
   if (!window.isSecureContext) throw new Error("เปิดหน้านี้ผ่าน HTTPS เพื่อใช้ Bluetooth");
   const bluetooth = (navigator as Navigator & { bluetooth?: Web_bluetooth }).bluetooth;
@@ -165,6 +207,16 @@ export async function connect_panel(signal: AbortSignal, on_disconnect: () => vo
       },
       show_slot(slot: number) {
         return send_packet(build_show_slot_packet(slot), `คำสั่งเรียก Slot ${slot}`, "window");
+      },
+      delete_slot(slot: number) {
+        return send_packet(build_delete_slot_packet(slot), `คำสั่งลบ Slot ${slot}`, "window");
+      },
+      async set_clock_mode(options: ClockModeOptions) {
+        const now = options.date ?? new Date();
+        // Sync board RTC first (same opcode as device_info, does not emit 0x05 ACK).
+        await send_packet(build_set_time_packet(now), "คำสั่งตั้งเวลาบอร์ด", "none");
+        await new Promise<void>(resolve => setTimeout(resolve, 80));
+        return send_packet(build_set_clock_mode_packet({ ...options, date: now }), "คำสั่งเปิดโหมดนาฬิกาบอร์ด", "window");
       },
       resume_playlist() {
         // pypixelcolor PR #93: exit the current display mode without an application ACK.

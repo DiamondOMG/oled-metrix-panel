@@ -1,5 +1,8 @@
 import { compile_clip, inspect_clip, text_clip, type Clip } from "./media";
 import { encode_gif } from "./gif_codec";
+import { builtin_scenes } from "./default_scenes";
+import { render_pixel_text } from "./pixel_font";
+import type { ClockModeOptions } from "./ipixel_ble";
 import { is_record, type Change, type Item } from "./room_types";
 
 export type Asset = Clip & { id: string; name: string; custom?: boolean };
@@ -11,7 +14,9 @@ export type ModeProps = {
   save: (change: Change) => Promise<void>; preview: (clip: Clip) => void;
   send: (clip: Clip) => Promise<void>; notice: (message: string) => void;
   lock: (active: boolean) => void; show: (slot: number) => Promise<void>;
-  install: (name: string, clips: DeviceClip[], orders: boolean) => void;
+  set_clock: (options: ClockModeOptions) => Promise<void>;
+  replace_slots: (name: string, clips: DeviceClip[]) => Promise<void>;
+  install: (name: string, clips: DeviceClip[]) => void;
 };
 export const seconds = (ms: number) => `${Number((ms / 1000).toFixed(2))} วิ`;
 export const message = (error: unknown) => error instanceof Error ? error.message : "ทำรายการไม่สำเร็จ";
@@ -66,10 +71,9 @@ export async function default_assets(width: 48 | 96): Promise<Asset[]> {
     ["open", "เปิดร้านแล้ว", "#ffcc7c"], ["brew", "กำลังชง", "#ffffff"], ["ready", "ได้แล้วจ้า", "#73ffbe"],
     ["thanks", "ขอบคุณครับ", "#ff766a"], ["newyear", "สวัสดีปีใหม่", "#ffe589"], ["birthday", "สุขสันต์วันเกิด", "#ff99bf"],
   ].map(async ([id, name, color]) => {
-    const font = id === "birthday" ? "PanelRound" : "PanelThai";
-    return { id, name, ...await text_clip(name, color, "still", 0, width, `${font}, sans-serif`) };
+    return { id, name, ...await text_clip(name, color, "still", 0, width, "PixelThai") };
   }));
-  return [coffee(width), ...greetings, ...originals.flatMap(r => r.status === "fulfilled" ? [r.value] : [])];
+  return [coffee(width), ...builtin_scenes(width, encode_gif, render_pixel_text), ...greetings, ...originals.flatMap(r => r.status === "fulfilled" ? [r.value] : [])];
 }
 
 // Small original pixel illustration, encoded locally so the preview and BLE use the same frames.

@@ -7,19 +7,19 @@ import { is_change, is_record, type Item } from "./room_types";
 type Lettering = {
   text: string;
   color: string;
-  font: "PanelThai" | "PanelRound";
+  font: "PixelThai" | "PanelThai" | "PanelRound";
   motion: "still" | "left" | "right";
   speed: number;
 };
 type Source = Lettering | File;
 type Draft = { source: Source; name: string; original?: Item };
-const blank: Lettering = { text: "", color: "#ffffff", font: "PanelThai", motion: "still", speed: 24 };
+const blank: Lettering = { text: "", color: "#ffffff", font: "PixelThai", motion: "still", speed: 24 };
 const motions = [["still", "นิ่ง"], ["left", "เลื่อนซ้าย"], ["right", "เลื่อนขวา"]] as const;
-const fonts = [["PanelThai", "ปกติ"], ["PanelRound", "ลายมือ"]] as const;
+const fonts = [["PixelThai", "พิกเซลบาง"], ["PanelRound", "ลายมือ"]] as const;
 
 function read_text({ text, color, font, motion, speed }: Item["body"]): Lettering | undefined {
   if (typeof text !== "string" || text.length > 512 || typeof color !== "string" || !/^#[0-9a-f]{6}$/i.test(color) ||
-      (font !== "PanelThai" && font !== "PanelRound") || (motion !== "still" && motion !== "left" && motion !== "right") ||
+      (font !== "PixelThai" && font !== "PanelThai" && font !== "PanelRound") || (motion !== "still" && motion !== "left" && motion !== "right") ||
       typeof speed !== "number" || !Number.isInteger(speed) || speed < 1 || speed > 120) return;
   return { text, color, font, motion, speed };
 }

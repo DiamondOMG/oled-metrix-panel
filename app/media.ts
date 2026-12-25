@@ -3,6 +3,7 @@
 import {
   byte_limit, encode_gif, frame_limit, gif_overhead, panel_height, panel_width, read_gif, type Frame,
 } from "./gif_codec";
+import { can_pixel_render, render_pixel_text } from "./pixel_font";
 
 /** ms is one encoded GIF pass, not wall-clock playback on the device.
  * PNG has no intrinsic duration (0). animated selects the BLE format, so
@@ -204,47 +205,74 @@ export async function import_clip(file: File, width: Width): Promise<Clip> {
   return frames.length > 1 ? gif_clip(encode_gif(frames)) : png_clip(ctx);
 }
 
-/** font is a CSS font-family list. Shape a whole line, including Thai marks,
- * using the loaded font's ink bounds, not advance width or character count. */
+/** font is a CSS font-family list or "PixelThai". Uses crisp 1-bit full-pixel rendering
+ * with dedicated vertical zones for Thai vowels and tone marks (no faded anti-aliasing). */
 export async function text_clip(
   text: string, color: string, motion: "still" | "left" | "right", speed: number, width: Width, font: string,
 ): Promise<Clip> {
   const ctx = panel(width);
   if (!text.trim() || text.length > 512) throw new Error("กรอกข้อความ 1–512 ตัวอักษร");
   if (!CSS.supports("color", color)) throw new Error("สีข้อความไม่ถูกต้อง");
-  let style = `64px ${font.trim() || "sans-serif"}`;
-  try {
-    await document.fonts.load(style, text);
-  } catch {
-    // A failed webfont stays failed until reload even after connectivity returns.
-    style = "64px sans-serif";
+
+  let strip: CanvasRenderingContext2D;
+  let length: number;
+  const prefer_pixel = /\bPixelThai\b/.test(font) && can_pixel_render(text);
+
+  if (prefer_pixel) {
+    const rendered = render_pixel_text(text);
+    const pad = motion === "still" ? 0 : 2;
+    length = rendered.width + pad;
+    if (length > 4096) throw new Error("ข้อความยาวเกินไป");
+    strip = canvas(length);
+    strip.fillStyle = color;
+    const ox = Math.floor(pad / 2);
+    for (let y = 0; y < panel_height; y++) {
+      for (let x = 0; x < rendered.width; x++) {
+        if (rendered.mask[y * rendered.width + x]) {
+          strip.fillRect(ox + x, y, 1, 1);
+        }
+      }
+    }
+  } else {
+    let style = `64px ${font.trim() || "sans-serif"}`;
+    try {
+      await document.fonts.load(style, text);
+    } catch {
+      // A failed webfont stays failed until reload even after connectivity returns.
+      style = "64px sans-serif";
+    }
+    ctx.font = style;
+    const metrics = ctx.measureText(text);
+    const left = metrics.actualBoundingBoxLeft;
+    const top = metrics.actualBoundingBoxAscent;
+    const ink_width = left + metrics.actualBoundingBoxRight;
+    const ink_height = top + metrics.actualBoundingBoxDescent;
+    if (ink_width <= 0 || ink_height <= 0) throw new Error("ไม่พบตัวอักษรที่แสดงได้");
+    const scale = Math.min((panel_height - 2) / ink_height, motion === "still" ? (width - 2) / ink_width : Infinity);
+    length = Math.ceil(ink_width * scale) + 2;
+    if (length > 4096) throw new Error("ข้อความยาวเกินไป");
+    strip = canvas(length);
+    strip.font = style;
+    strip.fillStyle = color;
+    strip.translate((length - ink_width * scale) / 2, (panel_height - ink_height * scale) / 2);
+    strip.scale(scale, scale);
+    strip.fillText(text, left, top);
+    // Hard 1-bit alpha threshold: crisp full pixels, no faded anti-aliased edges.
+    const ink = strip.getImageData(0, 0, length, panel_height);
+    for (let i = 3; i < ink.data.length; i += 4) ink.data[i] = ink.data[i] >= 110 ? 255 : 0;
+    strip.putImageData(ink, 0, 0);
   }
-  ctx.font = style;
-  const metrics = ctx.measureText(text);
-  const left = metrics.actualBoundingBoxLeft;
-  const top = metrics.actualBoundingBoxAscent;
-  const ink_width = left + metrics.actualBoundingBoxRight;
-  const ink_height = top + metrics.actualBoundingBoxDescent;
-  if (ink_width <= 0 || ink_height <= 0) throw new Error("ไม่พบตัวอักษรที่แสดงได้");
-  const scale = Math.min((panel_height - 2) / ink_height, motion === "still" ? (width - 2) / ink_width : Infinity);
-  const length = Math.ceil(ink_width * scale) + 2;
-  if (length > 4096) throw new Error("ข้อความยาวเกินไป");
-  const strip = canvas(length);
-  strip.font = style;
-  strip.fillStyle = color;
-  strip.translate((length - ink_width * scale) / 2, (panel_height - ink_height * scale) / 2);
-  strip.scale(scale, scale);
-  strip.fillText(text, left, top);
+
   if (motion === "still") {
-    ctx.drawImage(strip.canvas, Math.floor((width - length) / 2), 0);
+    ctx.imageSmoothingEnabled = false;
+    if (length <= width) {
+      ctx.drawImage(strip.canvas, Math.floor((width - length) / 2), 0);
+    } else {
+      ctx.drawImage(strip.canvas, 0, 0, length, panel_height, 0, 0, width, panel_height);
+    }
     return png_clip(ctx);
   }
   if (motion !== "left" && motion !== "right") invalid();
-  // Render the glyphs just once. Four coverage levels retain thin marks while
-  // giving LZW more repeated strings. Trade frame rate, not duration, for size.
-  const ink = strip.getImageData(0, 0, length, panel_height);
-  for (let i = 3; i < ink.data.length; i += 4) ink.data[i] = Math.round(ink.data[i] / 85) * 85;
-  strip.putImageData(ink, 0, 0);
   const distance = width + length;
   const duration = Math.round(distance * 100 / speed);
   const min_frames = Math.ceil(distance / 8);
@@ -299,4 +327,38 @@ export async function compile_clip(parts: { clip: Clip; amount: number }[]): Pro
     }
   }
   return gif_clip(encode_gif(frames));
+}
+
+/** Build a fast-cycling GIF reel of names (for Lucky Draw) that fits within 12 KiB. */
+export async function reel_clip(names: string[], step_ms: number, width: Width): Promise<Clip> {
+  if (!names.length) throw new Error("เพิ่มรายชื่อก่อนสุ่ม");
+  const cs = Math.max(4, Math.min(65535, Math.round(step_ms / 10)));
+  // Shuffle a copy so even when trimmed for the 12 KiB cap, the reel shows varied names.
+  const order = [...names];
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  let limit = Math.min(order.length, frame_limit, 40);
+  const rendered = new Map<string, Uint8ClampedArray>();
+  async function frame_for(name: string) {
+    const cached = rendered.get(name);
+    if (cached) return cached;
+    const still = await text_clip(name, "#ffffff", "still", 0, width, "PixelThai");
+    const source = from_data_url(still.src);
+    const data = pixels((await render(source, panel_width)).ctx);
+    rendered.set(name, data);
+    return data;
+  }
+  while (limit >= 1) {
+    const frames: Frame[] = [];
+    for (let i = 0; i < limit; i++) {
+      frames.push({ pixels: await frame_for(order[i]), cs });
+    }
+    const bytes = encode_gif(frames);
+    if (bytes.length <= byte_limit) return gif_clip(bytes);
+    limit = Math.max(1, Math.min(limit - 1, Math.floor(limit * (byte_limit - gif_overhead) / (bytes.length - gif_overhead))));
+    if (limit === 1 && bytes.length > byte_limit) too_large();
+  }
+  too_large();
 }
