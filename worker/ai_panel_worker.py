@@ -229,7 +229,32 @@ def call_ai(prompt: str, active_w: int, animated: bool) -> dict[str, Any]:
     sys_text = SYSTEM_PROMPT.format(width=active_w, max_x=active_w - 1, mode_instruction=mode_instruction)
     full_prompt = f"{sys_text}\n\nUser request: {prompt}"
 
-    provider = os.environ.get("AI_PROVIDER", "gemini_api").strip().lower()
+    provider = os.environ.get("AI_PROVIDER", "agy").strip().lower()
+
+    if provider == "agy":
+        agy_bin = os.environ.get("AGY_BIN", str(Path.home() / ".local/bin/agy"))
+        cmd = [
+            agy_bin,
+            "-p", full_prompt,
+            "--output-format", "text",
+            "--disable-slash-commands",
+            "--print-timeout", "90s",
+            "--effort", os.environ.get("AGY_EFFORT", "low"),
+        ]
+        model = os.environ.get("AGY_MODEL", "").strip()
+        if model:
+            cmd.extend(["--model", model])
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=110,
+            check=False,
+            cwd="/tmp",
+        )
+        if proc.returncode != 0:
+            raise RuntimeError(f"agy failed: {(proc.stderr or proc.stdout).strip()[:200]}")
+        return extract_json(proc.stdout)
 
     if provider == "gemini_cli":
         cli_bin = os.environ.get("GEMINI_CLI_BIN", "gemini")

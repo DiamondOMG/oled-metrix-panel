@@ -16,10 +16,10 @@ Worker แบบ pull-only สำหรับดึงคำสั่ง `ai-job
    SUPABASE_SECRET_KEY=<service_role_or_secret_key>
    POLL_SECONDS=5
 
-   # เลือกใช้ gemini_cli (ใช้โควต้า CLI บนเครื่อง) หรือ gemini_api
-   AI_PROVIDER=gemini_api
-   GEMINI_API_KEY=<your_gemini_api_key>
-   GEMINI_MODEL=gemini-2.5-flash
+   # ใช้ agy (Google AI Pro subscription บนเครื่อง Company OS) เป็นค่าเริ่มต้น
+   AI_PROVIDER=agy
+   AGY_BIN=/home/elephant-maker/.local/bin/agy
+   AGY_EFFORT=low
    ```
 
 3. ทดสอบ renderer แล้วเปิดเป็น systemd user service:
