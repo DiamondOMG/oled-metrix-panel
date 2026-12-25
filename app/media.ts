@@ -205,14 +205,32 @@ export async function import_clip(file: File, width: Width): Promise<Clip> {
   return frames.length > 1 ? gif_clip(encode_gif(frames)) : png_clip(ctx);
 }
 
+export type TextColorMode = "solid" | "pair" | "rainbow";
+
+const rainbow_stops = ["#ff3b30", "#ff9500", "#ffd60a", "#34c759", "#32ade6", "#bf5af2"];
+
+function fill_ink(ctx: CanvasRenderingContext2D, length: number, color: string, color_mode: TextColorMode, color2?: string) {
+  if (color_mode === "solid") return color;
+  const grad = ctx.createLinearGradient(0, 0, Math.max(1, length), 0);
+  if (color_mode === "rainbow") {
+    rainbow_stops.forEach((c, i) => grad.addColorStop(i / (rainbow_stops.length - 1), c));
+  } else {
+    grad.addColorStop(0, color);
+    grad.addColorStop(1, color2 && CSS.supports("color", color2) ? color2 : "#38bdf8");
+  }
+  return grad;
+}
+
 /** font is a CSS font-family list or "PixelThai". Uses crisp 1-bit full-pixel rendering
  * with dedicated vertical zones for Thai vowels and tone marks (no faded anti-aliasing). */
 export async function text_clip(
   text: string, color: string, motion: "still" | "left" | "right", speed: number, width: Width, font: string,
+  color_mode: TextColorMode = "solid", color2?: string,
 ): Promise<Clip> {
   const ctx = panel(width);
   if (!text.trim() || text.length > 512) throw new Error("กรอกข้อความ 1–512 ตัวอักษร");
   if (!CSS.supports("color", color)) throw new Error("สีข้อความไม่ถูกต้อง");
+  if (color_mode === "pair" && color2 && !CSS.supports("color", color2)) throw new Error("สีที่สองไม่ถูกต้อง");
 
   let strip: CanvasRenderingContext2D;
   let length: number;
@@ -224,7 +242,7 @@ export async function text_clip(
     length = rendered.width + pad;
     if (length > 4096) throw new Error("ข้อความยาวเกินไป");
     strip = canvas(length);
-    strip.fillStyle = color;
+    strip.fillStyle = fill_ink(strip, length, color, color_mode, color2);
     const ox = Math.floor(pad / 2);
     for (let y = 0; y < panel_height; y++) {
       for (let x = 0; x < rendered.width; x++) {
@@ -253,14 +271,21 @@ export async function text_clip(
     if (length > 4096) throw new Error("ข้อความยาวเกินไป");
     strip = canvas(length);
     strip.font = style;
-    strip.fillStyle = color;
+    strip.fillStyle = "#ffffff";
+    strip.save();
     strip.translate((length - ink_width * scale) / 2, (panel_height - ink_height * scale) / 2);
     strip.scale(scale, scale);
     strip.fillText(text, left, top);
+    strip.restore();
     // Hard 1-bit alpha threshold: crisp full pixels, no faded anti-aliased edges.
     const ink = strip.getImageData(0, 0, length, panel_height);
     for (let i = 3; i < ink.data.length; i += 4) ink.data[i] = ink.data[i] >= 110 ? 255 : 0;
     strip.putImageData(ink, 0, 0);
+    // Paint solid or horizontal gradient strictly onto the 1-bit ink pixels.
+    strip.globalCompositeOperation = "source-in";
+    strip.fillStyle = fill_ink(strip, length, color, color_mode, color2);
+    strip.fillRect(0, 0, length, panel_height);
+    strip.globalCompositeOperation = "source-over";
   }
 
   if (motion === "still") {

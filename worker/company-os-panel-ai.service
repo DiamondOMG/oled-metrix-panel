@@ -1,0 +1,14 @@
+[Unit]
+Description=Pixel Home AI Studio Worker (Company OS)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/company-os/panel-ai-worker
+ExecStart=/usr/bin/python3 %h/company-os/panel-ai-worker/ai_panel_worker.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

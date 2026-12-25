@@ -1,27 +1,44 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Icon, Screen, Sheet } from "./controls";
-import { import_clip, text_clip, type Clip } from "./media";
+import { import_clip, text_clip, type Clip, type TextColorMode } from "./media";
+import type { SceneCategory } from "./default_scenes";
 import { message, seconds, type Asset, type ModeProps } from "./panel_data";
 import { is_change, is_record, type Item } from "./room_types";
 
 type Lettering = {
   text: string;
   color: string;
+  color_mode: TextColorMode;
+  color2: string;
   font: "PixelThai" | "PanelThai" | "PanelRound";
   motion: "still" | "left" | "right";
   speed: number;
 };
 type Source = Lettering | File;
 type Draft = { source: Source; name: string; original?: Item };
-const blank: Lettering = { text: "", color: "#ffffff", font: "PixelThai", motion: "still", speed: 24 };
+const blank: Lettering = {
+  text: "", color: "#ffffff", color_mode: "solid", color2: "#38bdf8",
+  font: "PixelThai", motion: "still", speed: 24,
+};
 const motions = [["still", "นิ่ง"], ["left", "เลื่อนซ้าย"], ["right", "เลื่อนขวา"]] as const;
-const fonts = [["PixelThai", "พิกเซลบาง"], ["PanelRound", "ลายมือ"]] as const;
+const fonts = [["PixelThai", "พิกเซลบาง"], ["PanelRound", "พิกเซลหนา"]] as const;
+const color_modes: [TextColorMode, string][] = [["solid", "สีเดียว"], ["pair", "ไล่ 2 สี"], ["rainbow", "สีรุ้ง"]];
+const categories: ["all" | SceneCategory, string][] = [
+  ["all", "ทั้งหมด"],
+  ["festival", "เทศกาล"],
+  ["eyes", "ลูกตา"],
+  ["mood", "อารมณ์"],
+  ["general", "ทั่วไป"],
+  ["other", "อื่นๆ"],
+];
 
-function read_text({ text, color, font, motion, speed }: Item["body"]): Lettering | undefined {
+function read_text({ text, color, color_mode, color2, font, motion, speed }: Item["body"]): Lettering | undefined {
   if (typeof text !== "string" || text.length > 512 || typeof color !== "string" || !/^#[0-9a-f]{6}$/i.test(color) ||
       (font !== "PixelThai" && font !== "PanelThai" && font !== "PanelRound") || (motion !== "still" && motion !== "left" && motion !== "right") ||
       typeof speed !== "number" || !Number.isInteger(speed) || speed < 1 || speed > 120) return;
-  return { text, color, font, motion, speed };
+  const mode: TextColorMode = color_mode === "pair" || color_mode === "rainbow" ? color_mode : "solid";
+  const second = typeof color2 === "string" && /^#[0-9a-f]{6}$/i.test(color2) ? color2 : "#38bdf8";
+  return { text, color, color_mode: mode, color2: second, font, motion, speed };
 }
 
 function in_use(id: string, { lists, items }: ModeProps) {
@@ -53,7 +70,10 @@ function Editor({ draft, width, notice, close, save }: {
     const timer = window.setTimeout(async () => {
       try {
         const clip = "motion" in source
-          ? await text_clip(source.text, source.color, source.motion, source.speed, width, `${source.font}, sans-serif`)
+          ? await text_clip(
+            source.text, source.color, source.motion, source.speed, width,
+            `${source.font}, sans-serif`, source.color_mode, source.color2,
+          )
           : await import_clip(source, width);
         if (active) set_result({ source, width, clip });
       } catch (cause) {
@@ -90,12 +110,19 @@ function Editor({ draft, width, notice, close, save }: {
     {lettering && <>
       <input aria-label="ข้อความบนป้าย" placeholder="พิมพ์ข้อความบนป้าย" maxLength={512} disabled={saving}
         value={lettering.text} onChange={e => update({ text: e.target.value })} />
-      <div className="row" role="group" aria-label="แบบอักษรและสี">
+      <div className="row" role="group" aria-label="แบบอักษร">
         {fonts.map(([font, label]) => <button key={font} disabled={saving} aria-pressed={lettering.font === font}
-          className={`chip grow${lettering.font === font ? " active" : ""}`} style={{ fontFamily: font }}
+          className={`chip grow${lettering.font === font ? " active" : ""}`}
           onClick={() => update({ font })}>{label}</button>)}
-        <input type="color" aria-label="สีข้อความ" style={{ width: 48, height: 44, padding: 4 }} disabled={saving}
-          value={lettering.color} onChange={e => update({ color: e.target.value })} />
+      </div>
+      <div className="row wrap" role="group" aria-label="สีข้อความ">
+        {color_modes.map(([mode, label]) => <button key={mode} disabled={saving} aria-pressed={lettering.color_mode === mode}
+          className={`chip grow${lettering.color_mode === mode ? " active" : ""}`}
+          onClick={() => update({ color_mode: mode })}>{label}</button>)}
+        {lettering.color_mode !== "rainbow" && <input type="color" aria-label="สีข้อความ" style={{ width: 44, height: 40, padding: 4 }} disabled={saving}
+          value={lettering.color} onChange={e => update({ color: e.target.value })} />}
+        {lettering.color_mode === "pair" && <input type="color" aria-label="สีปลายทาง" style={{ width: 44, height: 40, padding: 4 }} disabled={saving}
+          value={lettering.color2} onChange={e => update({ color2: e.target.value })} />}
       </div>
       <div className="row" role="group" aria-label="การเคลื่อนไหว" style={{ flexWrap: "wrap" }}>
         {motions.map(([motion, label]) => <button key={motion} disabled={saving} aria-pressed={lettering.motion === motion}
@@ -122,10 +149,15 @@ export function Gallery(props: ModeProps) {
   const { assets, items, connected, width, preview, notice } = props;
   const file_input = useRef<HTMLInputElement>(null);
   const [mine, set_mine] = useState(false);
+  const [cat, set_cat] = useState<"all" | SceneCategory>("all");
   const [selected, set_selected] = useState<Asset>();
   const [draft, set_draft] = useState<Draft>();
   const [busy, set_busy] = useState<"send" | "delete">();
-  const visible = assets.filter(asset => !!asset.custom === mine);
+  const visible = assets.filter(asset => {
+    if (!!asset.custom !== mine) return false;
+    if (!mine && cat !== "all") return (asset.category ?? "other") === cat;
+    return true;
+  });
   const active = visible.find(asset => asset.id === selected?.id && asset.src === selected.src);
   const original = active?.custom && active.id.startsWith("user-") ?
     items.find(item => item.kind === "content" && item.item_key === active.id) : undefined;
@@ -207,6 +239,13 @@ export function Gallery(props: ModeProps) {
         {custom ? "ของฉัน" : "พร้อมใช้"}
       </button>)}
     </div>
+    {!mine && <div className="row wrap" role="group" aria-label="หมวดหมู่พร้อมใช้" style={{ gap: 6 }}>
+      {categories.map(([key, label]) => <button key={key} disabled={!!busy} aria-pressed={cat === key}
+        className={`chip${cat === key ? " active" : ""}`}
+        onClick={() => { if (cat !== key) { set_cat(key); set_selected(undefined); } }}>
+        {label}
+      </button>)}
+    </div>}
     <div className="tiles">
       {visible.map(asset => <button key={asset.id} className={`card stack${active === asset ? " selected" : ""}`}
         style={{ minWidth: 0, textAlign: "left", gap: 8 }} aria-pressed={active === asset} disabled={!!busy}

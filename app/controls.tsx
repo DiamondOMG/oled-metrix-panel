@@ -21,6 +21,7 @@ const paths = {
   up: "M5 15l7-7 7 7", down: "M5 9l7 7 7-7", bell: "M3 17h18l-2-4v-3a7 7 0 0 0-14 0v3Zm7 3q2 3 4 0",
   heart: "M12 21 4 13C-2 5 7 0 12 7 17 0 26 5 20 13Z", star: "M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1Z",
   home: "M3 11l9-8 9 8v10h-6v-7H9v7H3Z", edit: "M4 16 17 3l4 4-13 13-5 1Z M14 6l4 4",
+  ai: "M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Zm6 12 .9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9L18 15ZM6 15l.7 1.6L8.3 17l-1.6.7L6 19.3l-.7-1.6L3.7 17l1.6-.7L6 15Z",
 };
 export type SymbolName = keyof typeof paths;
 export function Icon({ name, size = 22 }: { name: SymbolName; size?: number }) {

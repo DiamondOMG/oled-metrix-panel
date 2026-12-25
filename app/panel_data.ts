@@ -1,17 +1,18 @@
 import { compile_clip, inspect_clip, text_clip, type Clip } from "./media";
 import { encode_gif } from "./gif_codec";
-import { builtin_scenes } from "./default_scenes";
+import { builtin_scenes, type SceneCategory } from "./default_scenes";
+import { builtin_expressions } from "./default_expressions";
 import { render_pixel_text } from "./pixel_font";
 import type { ClockModeOptions } from "./ipixel_ble";
 import { is_record, type Change, type Item } from "./room_types";
 
-export type Asset = Clip & { id: string; name: string; custom?: boolean };
+export type Asset = Clip & { id: string; name: string; custom?: boolean; category?: SceneCategory };
 export type Entry = { id: string; amount: number };
 export type Playlist = { id: string; name: string; entries: Entry[] };
 export type DeviceClip = { name: string; clip: Clip };
 export type ModeProps = {
   items: Item[]; assets: Asset[]; lists: Playlist[]; width: 48 | 96; connected: boolean;
-  save: (change: Change) => Promise<void>; preview: (clip: Clip) => void;
+  save: (change: Change) => Promise<void>; sync: () => Promise<void>; preview: (clip: Clip) => void;
   send: (clip: Clip) => Promise<void>; notice: (message: string) => void;
   lock: (active: boolean) => void; show: (slot: number) => Promise<void>;
   set_clock: (options: ClockModeOptions) => Promise<void>;
@@ -63,17 +64,30 @@ export async function build_part(clip: Clip, amount: number) {
 
 export async function default_assets(width: 48 | 96): Promise<Asset[]> {
   const labels = ["แดง", "เขียว", "ขาว", "เหลือง", "น้ำเงิน"];
-  const originals = await Promise.allSettled([...samples, "comet"].map(async (id, index) => ({
-    id, name: id === "comet" ? "ดาวหางสีรุ้ง" : `นับเลข · ${labels[index]}`,
-    ...await inspect_clip(id === "comet" ? "/rainbow-comet.gif" : `/slot-playlist/count-${id}.gif`),
+  const originals = await Promise.allSettled(samples.map(async (id, index) => ({
+    id, name: `นับเลข · ${labels[index]}`, category: "other" as SceneCategory,
+    ...await inspect_clip(`/slot-playlist/count-${id}.gif`),
   })));
   const greetings = await Promise.all([
-    ["open", "เปิดร้านแล้ว", "#ffcc7c"], ["brew", "กำลังชง", "#ffffff"], ["ready", "ได้แล้วจ้า", "#73ffbe"],
-    ["thanks", "ขอบคุณครับ", "#ff766a"], ["newyear", "สวัสดีปีใหม่", "#ffe589"], ["birthday", "สุขสันต์วันเกิด", "#ff99bf"],
-  ].map(async ([id, name, color]) => {
-    return { id, name, ...await text_clip(name, color, "still", 0, width, "PixelThai") };
+    ["open", "เปิดร้านแล้ว", "#ffcc7c", "general"],
+    ["brew", "กำลังชง", "#ffffff", "general"],
+    ["ready", "ได้แล้วจ้า", "#73ffbe", "general"],
+    ["thanks", "ขอบคุณครับ", "#ff766a", "general"],
+    ["newyear", "สวัสดีปีใหม่", "#ffe589", "festival"],
+    ["birthday", "สุขสันต์วันเกิด", "#ff99bf", "festival"],
+  ].map(async ([id, name, color, category]) => {
+    return {
+      id, name, category: category as SceneCategory,
+      ...await text_clip(name, color, "still", 0, width, "PixelThai"),
+    };
   }));
-  return [coffee(width), ...builtin_scenes(width, encode_gif, render_pixel_text), ...greetings, ...originals.flatMap(r => r.status === "fulfilled" ? [r.value] : [])];
+  return [
+    coffee(width),
+    ...builtin_scenes(width, encode_gif, render_pixel_text),
+    ...builtin_expressions(width, encode_gif),
+    ...greetings,
+    ...originals.flatMap(r => r.status === "fulfilled" ? [r.value] : []),
+  ];
 }
 
 // Small original pixel illustration, encoded locally so the preview and BLE use the same frames.
@@ -111,6 +125,6 @@ function coffee(width: number): Asset {
     ctx.restore();
     return { pixels: ctx.getImageData(0,0,96,16).data, cs: 25 };
   });
-  return { id: "coffee", name: "กาแฟร้อน", animated: true, ms: 1000,
+  return { id: "coffee", name: "กาแฟร้อน", category: "general", animated: true, ms: 1000,
     src: `data:image/gif;base64,${btoa(String.fromCharCode(...encode_gif(frames)))}` };
 }

@@ -10,6 +10,7 @@ import {
 } from '../app/ipixel_ble.ts';
 import { encode_gif, read_gif } from '../app/gif_codec.ts';
 import { builtin_scenes } from '../app/default_scenes.ts';
+import { builtin_expressions } from '../app/default_expressions.ts';
 import { can_pixel_render, render_pixel_text } from '../app/pixel_font.ts';
 import { is_change, is_snapshot } from '../app/room_types.ts';
 
@@ -69,11 +70,14 @@ test('pixel Thai font renders crisp 1-bit glyphs with upper/lower vowels and ton
   }
 });
 
-test('builtin animated scenes fit 12 KiB for both 96px and 48px panels', () => {
+test('builtin animated scenes and expressions fit 12 KiB for both 96px and 48px panels', () => {
   for (const width of [96, 48]) {
-    const scenes = builtin_scenes(width, encode_gif, render_pixel_text);
-    assert.equal(scenes.length, 5);
-    for (const scene of scenes) {
+    const all = [
+      ...builtin_scenes(width, encode_gif, render_pixel_text),
+      ...builtin_expressions(width, encode_gif),
+    ];
+    assert.equal(all.length, 26);
+    for (const scene of all) {
       const b64 = scene.src.replace(/^data:image\/gif;base64,/, '');
       const bytes = Uint8Array.from(Buffer.from(b64, 'base64'));
       assert.ok(bytes.length <= 12 * 1024, `${scene.id} (${width}px) is ${bytes.length} B`);

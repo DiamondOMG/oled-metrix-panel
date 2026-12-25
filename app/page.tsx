@@ -5,6 +5,7 @@ import { Gallery } from "./gallery";
 import { PlaylistEditor } from "./playlist";
 import { Orders } from "./orders";
 import { Clock, LuckyDraw } from "./live_modes";
+import { AiStudio } from "./ai_studio";
 import { Icon, Screen, Sheet } from "./controls";
 import { Install, Slots, useDevice, type Plan } from "./device";
 import { custom_assets, default_assets, message, playlists, type Asset, type ModeProps } from "./panel_data";
@@ -17,6 +18,7 @@ const modes = {
   clock: { title: "เวลาและวันที่", color: "#96c5ff", component: Clock },
   game: { title: "สุ่มผู้โชคดี", color: "#a9e4ab", component: LuckyDraw },
   orders: { title: "ออเดอร์", color: "#ffcb86", component: Orders },
+  ai: { title: "AI Studio", color: "#7ce8ff", component: AiStudio },
   slots: { title: "ช่องบนจอ", color: "#dfdfdf", component: Slots },
 };
 type Mode = keyof typeof modes;
@@ -48,9 +50,12 @@ function Login({ room, clip }: { room: Room; clip?: Clip }) {
 }
 
 function Home({ data, open }: { data: ModeProps; open: (mode: Mode) => void }) {
+  const ai_pending = data.items.filter(i => i.kind === "content" && i.item_key.startsWith("ai-job-") &&
+    (i.body.status === "pending" || i.body.status === "processing")).length;
   const detail = {
     gallery: `${data.assets.length} รายการ`, playlist: `${data.lists.length} ชุด`,
     clock: "Clock", game: "Lucky Draw", orders: "Coffee Bar",
+    ai: ai_pending ? `กำลังสร้าง ${ai_pending}` : "Company OS",
     slots: `${data.items.filter(i => i.kind === "slot" && !i.body.uncertain).length} / 5`,
   };
   return <nav className="tiles dashboard" aria-label="เมนูหลัก">
@@ -79,7 +84,7 @@ function Dashboard({ room, defaults, width, set_width }: {
   const ModePage = mode && modes[mode].component;
   const sync_icon = !room.online ? "offline" : room.syncing || room.pending ? "sync" : "cloud";
   const data: ModeProps = {
-    items: room.items, assets, lists, save: room.save, width, notice, preview, connected, lock,
+    items: room.items, assets, lists, save: room.save, sync: room.sync, width, notice, preview, connected, lock,
     send: device.send, show: device.show, set_clock: device.set_clock,
     replace_slots: (name, clips) => device.replace_slots(name, clips, room.save),
     install: (name, clips) => set_plan({ name, clips }),
