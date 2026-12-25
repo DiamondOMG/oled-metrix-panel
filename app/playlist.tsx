@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { Icon, Screen, Sheet } from "./controls";
+import { AssetPicker, read_pref, write_pref } from "./asset_picker";
 import { inspect_clip } from "./media";
 import {
   build_part, demo, message, seconds, slots, type Asset, type DeviceClip, type Entry, type ModeProps, type Playlist,
@@ -47,9 +48,19 @@ function useParts(entries: Row[], assets: Asset[]) {
 
 export function PlaylistEditor(props: ModeProps) {
   const { assets, lists, items, notice } = props;
-  const [base, set_base] = useState<Playlist | null>(demo);
-  const [name, set_name] = useState(demo.name);
-  const [entries, set_entries] = useState(() => rows(demo));
+  const initial_list = (() => {
+    const saved_id = read_pref("panel-last-playlist");
+    if (saved_id === "") return null;
+    if (saved_id === demo.id) return demo;
+    if (saved_id) {
+      const found = lists.find(list => list.id === saved_id);
+      if (found) return found;
+    }
+    return lists[0] ?? demo;
+  })();
+  const [base, set_base] = useState<Playlist | null>(initial_list);
+  const [name, set_name] = useState(initial_list?.name ?? "");
+  const [entries, set_entries] = useState(() => rows(initial_list));
   const [sheet, set_sheet] = useState<"add" | "copy" | "delete" | null>(null);
   const [copy_name, set_copy_name] = useState("");
   const [busy, set_busy] = useState<"save" | "upload" | null>(null);
@@ -101,6 +112,7 @@ export function PlaylistEditor(props: ModeProps) {
     set_base(list);
     set_name(list?.name ?? "");
     set_sheet(null);
+    write_pref("panel-last-playlist", list?.id ?? "");
   }
 
   function select(id: string) {
@@ -259,13 +271,7 @@ export function PlaylistEditor(props: ModeProps) {
     </div>
 
     {sheet === "add" && <Sheet title="เลือกสื่อ" close={() => set_sheet(null)}>
-      <small className="muted">{assets.length ? "เลือกสื่อเดิมซ้ำได้" : "ยังไม่มีสื่อในคลัง"}</small>
-      <div className="tiles">
-        {assets.map(asset => <button key={asset.id} className="card stack" style={{ minWidth: 0, gap: 8 }} onClick={() => add(asset)}>
-          <Screen clip={asset} small />
-          <span className="truncate">{asset.name}</span>
-        </button>)}
-      </div>
+      <AssetPicker assets={assets} on_pick={add} />
     </Sheet>}
     {sheet === "copy" && <Sheet title="บันทึกเป็นชุดใหม่" busy={!!busy} close={() => set_sheet(null)}>
       <input aria-label="ชื่อชุดใหม่" value={copy_name} disabled={!!busy} onChange={e => set_copy_name(e.target.value)} />

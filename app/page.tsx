@@ -55,7 +55,7 @@ function Home({ data, open }: { data: ModeProps; open: (mode: Mode) => void }) {
   const detail = {
     gallery: `${data.assets.length} รายการ`, playlist: `${data.lists.length} ชุด`,
     clock: "Clock", game: "Lucky Draw", orders: "Coffee Bar",
-    ai: ai_pending ? `กำลังสร้าง ${ai_pending}` : "Company OS",
+    ai: ai_pending ? `กำลังสร้าง ${ai_pending}` : "สร้างภาพ",
     slots: `${data.items.filter(i => i.kind === "slot" && !i.body.uncertain).length} / 5`,
   };
   return <nav className="tiles dashboard" aria-label="เมนูหลัก">

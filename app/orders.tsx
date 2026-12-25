@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Icon, Screen, Sheet } from "./controls";
+import { AssetPicker } from "./asset_picker";
 import { build_part, demo, message, resolve_entries, type DeviceClip, type ModeProps } from "./panel_data";
 import { is_record, type Item } from "./room_types";
 
@@ -129,8 +130,8 @@ export function Orders({ assets, items, lists, save, replace_slots, connected, n
     {editing && button && <Sheet title="ตั้งค่าปุ่ม" busy={busy} close={() => set_editing(undefined)}>
       <input aria-label="ชื่อปุ่ม" placeholder="ชื่อปุ่ม" value={button.name} maxLength={32} onChange={e => patch({ name: e.target.value })} />
       <div className="row wrap">{icons.map(icon => <button key={icon} aria-label={icon} className={`icon ${icon === button.icon ? "selected" : ""}`} onClick={() => patch({ icon })}><Icon name={icon} /></button>)}</div>
-      <select aria-label="สื่อของปุ่ม" value={button.id} onChange={e => patch({ id: e.target.value })}>{assets.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
       <Screen clip={selected} small />
+      <AssetPicker assets={assets} selected_id={button.id} on_pick={asset => patch({ id: asset.id })} />
       {problem && <span className="danger">{problem}</span>}
       <button className="primary" disabled={busy || !selected || !button.name.trim()} onClick={() => {
         const buttons = [...config.buttons]; buttons[editing.index] = { ...button, name: button.name.trim() };

@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Icon, Screen, Sheet } from "./controls";
+import { asset_categories, read_pref, write_pref } from "./asset_picker";
 import { import_clip, text_clip, type Clip, type TextColorMode } from "./media";
 import type { SceneCategory } from "./default_scenes";
 import { message, seconds, type Asset, type ModeProps } from "./panel_data";
@@ -23,14 +24,6 @@ const blank: Lettering = {
 const motions = [["still", "นิ่ง"], ["left", "เลื่อนซ้าย"], ["right", "เลื่อนขวา"]] as const;
 const fonts = [["PixelThai", "พิกเซลบาง"], ["PanelRound", "พิกเซลหนา"]] as const;
 const color_modes: [TextColorMode, string][] = [["solid", "สีเดียว"], ["pair", "ไล่ 2 สี"], ["rainbow", "สีรุ้ง"]];
-const categories: ["all" | SceneCategory, string][] = [
-  ["all", "ทั้งหมด"],
-  ["festival", "เทศกาล"],
-  ["eyes", "ลูกตา"],
-  ["mood", "อารมณ์"],
-  ["general", "ทั่วไป"],
-  ["other", "อื่นๆ"],
-];
 
 function read_text({ text, color, color_mode, color2, font, motion, speed }: Item["body"]): Lettering | undefined {
   if (typeof text !== "string" || text.length > 512 || typeof color !== "string" || !/^#[0-9a-f]{6}$/i.test(color) ||
@@ -148,8 +141,11 @@ function Editor({ draft, width, notice, close, save }: {
 export function Gallery(props: ModeProps) {
   const { assets, items, connected, width, preview, notice } = props;
   const file_input = useRef<HTMLInputElement>(null);
-  const [mine, set_mine] = useState(false);
-  const [cat, set_cat] = useState<"all" | SceneCategory>("all");
+  const [mine, set_mine] = useState(() => read_pref("panel-gallery-tab") === "mine");
+  const [cat, set_cat] = useState<"all" | SceneCategory>(() => {
+    const saved = read_pref("panel-gallery-cat");
+    return asset_categories.some(([k]) => k === saved) ? (saved as "all" | SceneCategory) : "all";
+  });
   const [selected, set_selected] = useState<Asset>();
   const [draft, set_draft] = useState<Draft>();
   const [busy, set_busy] = useState<"send" | "delete">();
@@ -235,14 +231,14 @@ export function Gallery(props: ModeProps) {
     <div className="row" role="group" aria-label="คลังสื่อ">
       {[false, true].map(custom => <button key={String(custom)} disabled={!!busy} aria-pressed={custom === mine}
         className={`chip${custom === mine ? " active" : ""}`}
-        onClick={() => { if (mine !== custom) { set_mine(custom); set_selected(undefined); } }}>
+        onClick={() => { if (mine !== custom) { set_mine(custom); write_pref("panel-gallery-tab", custom ? "mine" : "builtin"); set_selected(undefined); } }}>
         {custom ? "ของฉัน" : "พร้อมใช้"}
       </button>)}
     </div>
     {!mine && <div className="row wrap" role="group" aria-label="หมวดหมู่พร้อมใช้" style={{ gap: 6 }}>
-      {categories.map(([key, label]) => <button key={key} disabled={!!busy} aria-pressed={cat === key}
+      {asset_categories.map(([key, label]) => <button key={key} disabled={!!busy} aria-pressed={cat === key}
         className={`chip${cat === key ? " active" : ""}`}
-        onClick={() => { if (cat !== key) { set_cat(key); set_selected(undefined); } }}>
+        onClick={() => { if (cat !== key) { set_cat(key); write_pref("panel-gallery-cat", key); set_selected(undefined); } }}>
         {label}
       </button>)}
     </div>}

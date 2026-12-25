@@ -163,7 +163,7 @@ def render_frame(frame_spec: dict[str, Any], active_w: int) -> Image.Image:
     return img
 
 
-def encode_media(spec: dict[str, Any], active_w: int, animated: bool) -> tuple[bytes, int, bool]:
+def encode_media(spec: dict[str, Any], active_w: int, animated: bool, duration_s: float = 3.0) -> tuple[bytes, int, bool]:
     raw_frames = spec.get("frames")
     if not isinstance(raw_frames, list) or not raw_frames:
         raise ValueError("AI spec missing frames")
@@ -180,13 +180,13 @@ def encode_media(spec: dict[str, Any], active_w: int, animated: bool) -> tuple[b
             raise ValueError(f"PNG exceeds 12 KiB ({len(data)} B)")
         return data, 0, False
 
-    fps = clamp_int(spec.get("fps"), 1, 20, 6)
-    delay_ms = max(50, round(1000 / fps))
+    target_ms = max(1000, min(15000, round(duration_s * 1000)))
 
-    # Quantize & shrink frame count if needed so GIF always fits <= 12 KiB.
+    # Quantize & shrink frame count if needed so GIF always fits <= 12 KiB and matches duration_s.
     frames = frames_rgb
     for colors in (64, 32, 16):
         while len(frames) >= 2:
+            delay_ms = max(50, round(target_ms / len(frames)))
             pal_frames = [im.quantize(colors=colors, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE) for im in frames]
             buf = io.BytesIO()
             pal_frames[0].save(
@@ -325,9 +325,10 @@ def process_job(db: SupabaseClient, row: dict[str, Any]) -> None:
     prompt = str(body.get("prompt", "")).strip()
     active_w = 48 if body.get("width") == 48 else 96
     animated = body.get("animated", True) is not False
+    duration_s = float(body.get("duration_s", 3) or 3)
     job_name = str(body.get("name") or prompt[:24]).strip()[:32]
 
-    print(f"[job] {item_key} ({active_w}px, animated={animated}): {prompt}", flush=True)
+    print(f"[job] {item_key} ({active_w}px, animated={animated}, {duration_s}s): {prompt}", flush=True)
 
     # Mark processing
     body["status"] = "processing"
@@ -335,7 +336,7 @@ def process_job(db: SupabaseClient, row: dict[str, Any]) -> None:
 
     try:
         spec = call_ai(prompt, active_w, animated)
-        media_bytes, ms, is_gif = encode_media(spec, active_w, animated)
+        media_bytes, ms, is_gif = encode_media(spec, active_w, animated, duration_s)
         mime = "image/gif" if is_gif else "image/png"
         data_url = f"data:{mime};base64,{base64.b64encode(media_bytes).decode('ascii')}"
         asset_key = f"user-ai-{item_key.removeprefix('ai-job-')}"
